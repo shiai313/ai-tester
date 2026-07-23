@@ -1,0 +1,1962 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Stego-Cipher // Hide Secrets Inside Images</title>
+<style>
+  /* ============================================================
+   * CYBERPUNK THEME — pitch-black canvas, neon cyan/green glow
+   * Supports LTR + RTL (Arabic, Hebrew, Persian, Urdu)
+   * ============================================================ */
+  :root {
+    --bg:            #000000;
+    --bg-panel:      #0a0e14;
+    --bg-panel-2:    #0d1117;
+    --neon-cyan:     #00f0ff;
+    --neon-green:    #00ff9d;
+    --neon-pink:     #ff0080;
+    --neon-amber:    #ffcc00;
+    --text-primary:  #c9d1d9;
+    --text-dim:      #6e7681;
+    --border:        rgba(0, 240, 255, 0.3);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body { overflow-x: hidden; }
+
+  body {
+    font-family: 'Courier New', 'Consolas', 'Tajawal', 'Segoe UI', monospace;
+    color: var(--text-primary);
+    min-height: 100vh;
+    padding: 16px;
+    background:
+      radial-gradient(ellipse at top, #0a0e14 0%, #000000 70%),
+      radial-gradient(circle at 20% 50%, rgba(0, 240, 255, 0.06) 0%, transparent 50%),
+      radial-gradient(circle at 80% 50%, rgba(0, 255, 157, 0.06) 0%, transparent 50%),
+      #000;
+    background-attachment: fixed;
+  }
+
+  /* When an RTL language is active, flip the entire layout */
+  html[dir="rtl"] body { font-family: 'Tajawal', 'Courier New', 'Consolas', monospace; }
+
+  /* Animated grid overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0, 240, 255, 0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0, 240, 255, 0.04) 1px, transparent 1px);
+    background-size: 32px 32px;
+    pointer-events: none;
+    z-index: 0;
+    animation: gridShift 20s linear infinite;
+  }
+  @keyframes gridShift {
+    from { background-position: 0 0, 0 0; }
+    to   { background-position: 32px 32px, 32px 32px; }
+  }
+
+  /* Horizontal scanline sweeping the screen */
+  .scanline {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--neon-cyan), transparent);
+    opacity: 0.35;
+    pointer-events: none;
+    z-index: 100;
+    animation: scan 6s linear infinite;
+  }
+  @keyframes scan {
+    0%   { top: 0; }
+    100% { top: 100%; }
+  }
+
+  .container {
+    max-width: 600px;
+    margin: 0 auto;
+    position: relative;
+    z-index: 1;
+  }
+
+  /* ---------- Header ---------- */
+  header {
+    text-align: center;
+    padding: 16px 0 20px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 20px;
+    position: relative;
+  }
+  header::after {
+    content: '';
+    position: absolute;
+    bottom: -1px; left: 50%;
+    transform: translateX(-50%);
+    width: 120px; height: 2px;
+    background: linear-gradient(90deg, transparent, var(--neon-cyan), transparent);
+    box-shadow: 0 0 12px var(--neon-cyan);
+  }
+  h1 {
+    font-size: 1.8rem;
+    font-weight: bold;
+    color: var(--neon-cyan);
+    text-shadow: 0 0 10px var(--neon-cyan), 0 0 25px rgba(0, 240, 255, 0.6);
+    letter-spacing: 3px;
+    margin-bottom: 6px;
+  }
+  .subtitle {
+    font-size: 0.9rem;
+    color: var(--neon-green);
+    text-shadow: 0 0 6px var(--neon-green);
+    letter-spacing: 1px;
+  }
+
+  /* ---------- Language bar ---------- */
+  .lang-bar {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 14px;
+    font-size: 0.75rem;
+  }
+  .lang-bar .lang-label {
+    color: var(--text-dim);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+  .lang-select {
+    background: var(--bg-panel-2);
+    border: 1px solid var(--border);
+    color: var(--neon-cyan);
+    padding: 6px 10px;
+    border-radius: 5px;
+    font-family: inherit;
+    font-size: 0.8rem;
+    cursor: pointer;
+    text-shadow: 0 0 4px var(--neon-cyan);
+    max-width: 160px;
+  }
+  .lang-select:focus { outline: none; border-color: var(--neon-cyan); box-shadow: 0 0 10px rgba(0, 240, 255, 0.4); }
+  .lang-select option { background: #0a0e14; color: var(--neon-cyan); }
+
+  /* ---------- Tabs ---------- */
+  .tabs {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 20px;
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 4px;
+  }
+  .tab-btn {
+    flex: 1;
+    padding: 13px 8px;
+    background: transparent;
+    border: none;
+    color: var(--text-dim);
+    font-family: inherit;
+    font-size: 0.9rem;
+    cursor: pointer;
+    border-radius: 6px;
+    transition: all 0.3s ease;
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+  }
+  .tab-btn.active {
+    background: rgba(0, 240, 255, 0.12);
+    color: var(--neon-cyan);
+    text-shadow: 0 0 8px var(--neon-cyan);
+    box-shadow: inset 0 0 12px rgba(0, 240, 255, 0.25);
+  }
+  .tab-btn:not(.active):active { background: rgba(255, 255, 255, 0.05); }
+
+  /* ---------- Panels ---------- */
+  .panel {
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 20px;
+    box-shadow:
+      0 0 25px rgba(0, 240, 255, 0.12),
+      inset 0 0 30px rgba(0, 240, 255, 0.025);
+    display: none;
+    animation: fadeIn 0.4s ease;
+  }
+  .panel.active { display: block; }
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(10px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .panel-title {
+    color: var(--neon-cyan);
+    font-size: 1.05rem;
+    margin-bottom: 16px;
+    text-shadow: 0 0 8px rgba(0, 240, 255, 0.5);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    letter-spacing: 1px;
+  }
+  .panel-title::before {
+    content: '>';
+    color: var(--neon-green);
+    animation: blink 1s infinite;
+  }
+  /* In RTL the arrow should sit on the right and point the other way */
+  html[dir="rtl"] .panel-title::before { content: '<'; }
+  @keyframes blink {
+    0%, 50%   { opacity: 1; }
+    51%, 100% { opacity: 0; }
+  }
+
+  /* ---------- Form fields ---------- */
+  .field { margin-bottom: 16px; }
+  label {
+    display: block;
+    color: var(--text-primary);
+    font-size: 0.85rem;
+    margin-bottom: 6px;
+    letter-spacing: 0.5px;
+  }
+  label .req { color: var(--neon-pink); margin-inline-start: 2px; }
+
+  input[type="file"],
+  input[type="password"],
+  input[type="text"],
+  textarea {
+    width: 100%;
+    background: var(--bg-panel-2);
+    border: 1px solid var(--border);
+    color: var(--text-primary);
+    padding: 12px;
+    border-radius: 6px;
+    font-family: inherit;
+    font-size: 0.9rem;
+    transition: all 0.3s ease;
+  }
+  input[type="file"] { padding: 10px; cursor: pointer; }
+  input[type="password"]:focus,
+  input[type="text"]:focus,
+  textarea:focus {
+    outline: none;
+    border-color: var(--neon-cyan);
+    box-shadow: 0 0 12px rgba(0, 240, 255, 0.35);
+  }
+  textarea { min-height: 100px; resize: vertical; }
+  /* Textarea auto-RTL based on content (handled by JS dir attribute) */
+  textarea, input[type="password"] { text-align: start; }
+
+  /* File input custom styling */
+  input[type="file"]::file-selector-button {
+    background: rgba(0, 240, 255, 0.15);
+    color: var(--neon-cyan);
+    border: 1px solid var(--neon-cyan);
+    padding: 6px 12px;
+    border-radius: 4px;
+    font-family: inherit;
+    font-size: 0.8rem;
+    margin-inline-end: 10px;
+    cursor: pointer;
+    text-shadow: 0 0 4px var(--neon-cyan);
+  }
+
+  /* ---------- Drop zone wrapper ---------- */
+  .drop-zone {
+    position: relative;
+    border-radius: 8px;
+    transition: all 0.25s ease;
+  }
+  .drop-zone.dragover {
+    background: rgba(0, 240, 255, 0.08);
+    box-shadow: inset 0 0 20px rgba(0, 240, 255, 0.3);
+  }
+  .drop-zone.dragover .preview-container {
+    border-color: var(--neon-cyan);
+    border-style: solid;
+  }
+
+  /* ---------- Image preview ---------- */
+  .preview-container {
+    margin-top: 10px;
+    border: 1px dashed var(--border);
+    border-radius: 6px;
+    padding: 8px;
+    text-align: center;
+    min-height: 80px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--bg-panel-2);
+    position: relative;
+    transition: all 0.25s ease;
+  }
+  .preview-container img {
+    max-width: 100%;
+    max-height: 220px;
+    border-radius: 4px;
+    box-shadow: 0 0 12px rgba(0, 240, 255, 0.25);
+  }
+  .preview-placeholder {
+    color: var(--text-dim);
+    font-size: 0.85rem;
+    letter-spacing: 0.5px;
+    pointer-events: none;
+  }
+  .preview-clear {
+    position: absolute;
+    top: 6px;
+    inset-inline-end: 6px;
+    width: 26px; height: 26px;
+    background: rgba(255, 0, 128, 0.2);
+    color: var(--neon-pink);
+    border: 1px solid var(--neon-pink);
+    border-radius: 50%;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 0.8rem;
+    line-height: 1;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    text-shadow: 0 0 4px var(--neon-pink);
+  }
+  .preview-container.has-image .preview-clear { display: flex; }
+  .preview-container.has-image .preview-placeholder { display: none; }
+
+  /* ---------- Meta row (capacity / char count) ---------- */
+  .meta-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 6px;
+    font-size: 0.75rem;
+    color: var(--text-dim);
+    letter-spacing: 0.5px;
+  }
+  .meta-row .ok { color: var(--neon-green); }
+  .meta-row .warn { color: var(--neon-amber); }
+  .meta-row .err { color: var(--neon-pink); }
+
+  /* ---------- Password field with toggle ---------- */
+  .pwd-wrap { position: relative; }
+  .pwd-toggle {
+    position: absolute;
+    inset-inline-end: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--neon-cyan);
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-family: inherit;
+    font-size: 0.72rem;
+    cursor: pointer;
+    letter-spacing: 1px;
+    text-shadow: 0 0 4px var(--neon-cyan);
+  }
+  .pwd-toggle:active { background: rgba(0, 240, 255, 0.15); }
+  .pwd-wrap input { padding-inline-end: 70px; }
+
+  /* ---------- Buttons ---------- */
+  .btn-row { display: flex; gap: 8px; }
+  .btn-primary {
+    flex: 1;
+    padding: 15px;
+    background: linear-gradient(135deg, rgba(0, 240, 255, 0.2), rgba(0, 255, 157, 0.2));
+    border: 1px solid var(--neon-cyan);
+    color: var(--neon-cyan);
+    font-family: inherit;
+    font-size: 1rem;
+    font-weight: bold;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    text-shadow: 0 0 6px var(--neon-cyan);
+    box-shadow: 0 0 18px rgba(0, 240, 255, 0.35);
+  }
+  .btn-primary:active {
+    transform: scale(0.98);
+    box-shadow: 0 0 30px rgba(0, 240, 255, 0.65);
+  }
+  .btn-primary:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    box-shadow: none;
+  }
+  .btn-secondary {
+    padding: 15px 18px;
+    background: transparent;
+    border: 1px solid var(--text-dim);
+    color: var(--text-dim);
+    font-family: inherit;
+    font-size: 0.85rem;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+  .btn-secondary:active { color: var(--neon-pink); border-color: var(--neon-pink); }
+
+  /* ---------- Copy button on output ---------- */
+  .copy-btn {
+    margin-top: 10px;
+    padding: 8px 14px;
+    background: transparent;
+    border: 1px solid var(--neon-green);
+    color: var(--neon-green);
+    font-family: inherit;
+    font-size: 0.78rem;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    border-radius: 4px;
+    cursor: pointer;
+    text-shadow: 0 0 4px var(--neon-green);
+    display: none;
+  }
+  .copy-btn.show { display: inline-block; }
+  .copy-btn:active { background: rgba(0, 255, 157, 0.15); }
+
+  /* ---------- Output box ---------- */
+  .output {
+    margin-top: 20px;
+    padding: 16px;
+    background: var(--bg-panel-2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    min-height: 60px;
+    word-wrap: break-word;
+    word-break: break-word;
+    display: none;
+  }
+  .output.show { display: block; }
+  .output.success {
+    border-color: var(--neon-green);
+    box-shadow: 0 0 18px rgba(0, 255, 157, 0.35);
+  }
+  .output.error {
+    border-color: var(--neon-pink);
+    box-shadow: 0 0 18px rgba(255, 0, 128, 0.35);
+  }
+  .output-label {
+    font-size: 0.72rem;
+    color: var(--text-dim);
+    margin-bottom: 8px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+  }
+  .output-text {
+    font-size: 1rem;
+    line-height: 1.55;
+    white-space: pre-wrap;
+  }
+  .output.success .output-text {
+    color: var(--neon-green);
+    text-shadow: 0 0 8px var(--neon-green);
+  }
+  .output.error .output-text {
+    color: var(--neon-pink);
+    text-shadow: 0 0 8px var(--neon-pink);
+  }
+
+  /* ---------- Typing loader ---------- */
+  .loader {
+    display: inline-block;
+    color: var(--neon-cyan);
+    text-shadow: 0 0 8px var(--neon-cyan);
+    letter-spacing: 2px;
+  }
+  .loader::after {
+    content: '_';
+    animation: blink 0.7s infinite;
+  }
+
+  /* ---------- Status bar ---------- */
+  .status-bar {
+    margin-top: 12px;
+    padding: 8px 12px;
+    background: var(--bg-panel-2);
+    border-inline-start: 3px solid var(--neon-cyan);
+    font-size: 0.8rem;
+    color: var(--text-dim);
+    border-radius: 4px;
+    letter-spacing: 0.5px;
+  }
+  .status-bar.alert { border-inline-start-color: var(--neon-pink); color: var(--neon-pink); }
+  .status-bar.ok    { border-inline-start-color: var(--neon-green); color: var(--neon-green); }
+
+  /* ---------- Toast ---------- */
+  .toast {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%) translateY(80px);
+    background: var(--bg-panel);
+    border: 1px solid var(--neon-cyan);
+    color: var(--neon-cyan);
+    padding: 10px 18px;
+    border-radius: 6px;
+    font-size: 0.82rem;
+    letter-spacing: 0.5px;
+    z-index: 200;
+    box-shadow: 0 0 20px rgba(0, 240, 255, 0.45);
+    opacity: 0;
+    transition: all 0.35s ease;
+    pointer-events: none;
+    max-width: 90vw;
+    text-align: center;
+  }
+  .toast.show {
+    transform: translateX(-50%) translateY(0);
+    opacity: 1;
+  }
+  .toast.ok    { border-color: var(--neon-green); color: var(--neon-green); box-shadow: 0 0 20px rgba(0, 255, 157, 0.45); }
+  .toast.alert { border-color: var(--neon-pink);  color: var(--neon-pink);  box-shadow: 0 0 20px rgba(255, 0, 128, 0.45); }
+
+  /* ---------- Footer ---------- */
+  footer {
+    text-align: center;
+    padding: 20px 0;
+    color: var(--text-dim);
+    font-size: 0.75rem;
+    border-top: 1px solid var(--border);
+    margin-top: 20px;
+    letter-spacing: 0.5px;
+  }
+  footer .ascii {
+    color: var(--neon-green);
+    opacity: 0.6;
+    margin-bottom: 4px;
+    letter-spacing: 1px;
+  }
+
+  /* ---------- Mobile tuning ---------- */
+  @media (max-width: 480px) {
+    body { padding: 10px; }
+    h1 { font-size: 1.4rem; letter-spacing: 2px; }
+    .subtitle { font-size: 0.78rem; }
+    .panel { padding: 14px; }
+    .tab-btn { font-size: 0.78rem; padding: 11px 4px; letter-spacing: 1px; }
+    .btn-primary { padding: 13px; font-size: 0.9rem; letter-spacing: 1px; }
+    .btn-secondary { padding: 13px 12px; font-size: 0.78rem; }
+    input[type="file"],
+    input[type="password"],
+    input[type="text"],
+    textarea { font-size: 0.85rem; padding: 11px; }
+    label { font-size: 0.8rem; }
+    .panel-title { font-size: 0.95rem; }
+    .lang-select { max-width: 130px; font-size: 0.75rem; }
+  }
+</style>
+</head>
+<body>
+  <div class="scanline"></div>
+
+  <div class="container">
+    <header>
+      <div class="lang-bar">
+        <span class="lang-label" data-i18n="langLabel">LANGUAGE</span>
+        <select class="lang-select" id="lang-select" aria-label="Language">
+          <option value="en">English</option>
+          <option value="ar">العربية</option>
+          <option value="zh">中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ru">Русский</option>
+          <option value="ja">日本語</option>
+          <option value="ko">한국어</option>
+          <option value="pt">Português</option>
+          <option value="it">Italiano</option>
+          <option value="tr">Türkçe</option>
+          <option value="nl">Nederlands</option>
+          <option value="fa">فارسی</option>
+          <option value="ur">اردو</option>
+          <option value="he">עברית</option>
+          <option value="id">Indonesia</option>
+          <option value="pl">Polski</option>
+          <option value="sv">Svenska</option>
+        </select>
+      </div>
+      <h1>STEGO-CIPHER</h1>
+      <div class="subtitle" data-i18n="subtitle">Hide secrets inside images</div>
+    </header>
+
+    <!-- ===== Tab navigation ===== -->
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="encode" data-i18n="tabEncode">ENCODE</button>
+      <button class="tab-btn" data-tab="decode" data-i18n="tabDecode">DECODE</button>
+    </div>
+
+    <!-- ===== ENCODE PANEL ===== -->
+    <section class="panel active" id="encode-panel">
+      <div class="panel-title" data-i18n="encodeTitle">HIDE MESSAGE IN IMAGE</div>
+
+      <div class="field">
+        <label><span data-i18n="carrierImage">Carrier Image (PNG / JPG)</span> <span class="req">*</span></label>
+        <div class="drop-zone" id="encode-drop">
+          <input type="file" id="encode-image" accept="image/png,image/jpeg">
+          <div class="preview-container" id="encode-preview">
+            <span class="preview-placeholder" data-i18n="noImage">// no image selected</span>
+            <button class="preview-clear" id="encode-clear-img" aria-label="Remove image">×</button>
+          </div>
+        </div>
+        <div class="meta-row">
+          <span id="encode-capacity-text"></span>
+          <span></span>
+        </div>
+      </div>
+
+      <div class="field">
+        <label><span data-i18n="secretMessage">Secret Message</span> <span class="req">*</span></label>
+        <textarea id="encode-message" data-i18n-ph="msgPlaceholder" placeholder="Type your secret message here..."></textarea>
+        <div class="meta-row">
+          <span id="encode-msgsize-text"></span>
+          <span><span id="char-count">0</span> <span data-i18n="chars">chars</span></span>
+        </div>
+      </div>
+
+      <div class="field">
+        <label><span data-i18n="password">Password (XOR encryption key)</span> <span class="req">*</span></label>
+        <div class="pwd-wrap">
+          <input type="password" id="encode-password" data-i18n-ph="pwdPlaceholder" placeholder="Enter encryption password" autocomplete="off">
+          <button class="pwd-toggle" data-target="encode-password" data-i18n="showPwd">SHOW</button>
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn-primary" id="encode-btn" data-i18n="hideBtn">HIDE &amp; DOWNLOAD</button>
+        <button class="btn-secondary" id="encode-clear" data-i18n="clearBtn">CLEAR</button>
+      </div>
+
+      <div class="status-bar" id="encode-status">// ready</div>
+    </section>
+
+    <!-- ===== DECODE PANEL ===== -->
+    <section class="panel" id="decode-panel">
+      <div class="panel-title" data-i18n="decodeTitle">REVEAL HIDDEN MESSAGE</div>
+
+      <div class="field">
+        <label><span data-i18n="stegoImage">Stego Image (PNG)</span> <span class="req">*</span></label>
+        <div class="drop-zone" id="decode-drop">
+          <input type="file" id="decode-image" accept="image/png,image/jpeg">
+          <div class="preview-container" id="decode-preview">
+            <span class="preview-placeholder" data-i18n="noImage">// no image selected</span>
+            <button class="preview-clear" id="decode-clear-img" aria-label="Remove image">×</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="field">
+        <label><span data-i18n="passwordDec">Password (decryption key)</span> <span class="req">*</span></label>
+        <div class="pwd-wrap">
+          <input type="password" id="decode-password" data-i18n-ph="pwdDecodePlaceholder" placeholder="Enter decryption password" autocomplete="off">
+          <button class="pwd-toggle" data-target="decode-password" data-i18n="showPwd">SHOW</button>
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn-primary" id="decode-btn" data-i18n="revealBtn">REVEAL SECRET</button>
+        <button class="btn-secondary" id="decode-clear" data-i18n="clearBtn">CLEAR</button>
+      </div>
+
+      <div class="status-bar" id="decode-status">// ready</div>
+
+      <div class="output" id="decode-output">
+        <div class="output-label" data-i18n="decryptedLabel">DECRYPTED MESSAGE:</div>
+        <div class="output-text" id="decode-output-text"></div>
+      </div>
+      <button class="copy-btn" id="copy-btn" data-i18n="copyBtn">COPY</button>
+    </section>
+
+    <footer>
+      <div class="ascii">[ END-TO-END // LSB STEGANOGRAPHY + XOR ]</div>
+      <div data-i18n="footerLine">HTML5 Canvas • 100% client-side • zero network calls</div>
+    </footer>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+<script>
+/* ============================================================
+ * STEGO-CIPHER — Image Steganography with XOR + LSB
+ * ------------------------------------------------------------
+ * CORE ALGORITHM (UNCHANGED):
+ *   Encode: plaintext -> UTF-8 -> prepend "STGO" sentinel
+ *           -> XOR(password, position-mixed key stream)
+ *           -> prepend [MAGIC "STG1" 4B][length 4B big-endian]
+ *           -> bitstream (MSB-first)
+ *           -> embedded into LSB of every RGBA channel
+ *           -> PNG download (lossless)
+ *
+ *   Decode: PNG -> ImageData -> extract LSBs -> read MAGIC -> read length
+ *           -> read cipher -> XOR(password) -> verify sentinel
+ *           -> if OK: strip sentinel, decode UTF-8 -> reveal message
+ *           -> if not OK: WRONG PASSWORD / NO SECRET
+ *
+ * NEW FEATURES (do not touch core):
+ *   - 20-language UI with RTL support (Arabic, Persian, Urdu, Hebrew)
+ *   - Auto-RTL textarea based on first strong character
+ *   - Drag-and-drop image upload
+ *   - Password show/hide toggle
+ *   - Capacity indicator (max bytes that fit in carrier image)
+ *   - Live character counter with over-capacity warning
+ *   - Copy-to-clipboard for decoded message
+ *   - Clear / reset buttons
+ *   - Toast notifications
+ *   - Persisted language preference (localStorage)
+ * ============================================================ */
+
+(function () {
+  'use strict';
+
+  var $ = function (id) { return document.getElementById(id); };
+
+  /* ============================================================
+   * i18n DICTIONARY — 20 languages
+   * RTL languages flagged: ar, fa, ur, he
+   * ============================================================ */
+  var RTL_LANGS = { ar: true, fa: true, ur: true, he: true };
+
+  var I18N = {
+    en: {
+      _name: "English", subtitle: "Hide secrets inside images",
+      tabEncode: "ENCODE", tabDecode: "DECODE",
+      encodeTitle: "HIDE MESSAGE IN IMAGE", decodeTitle: "REVEAL HIDDEN MESSAGE",
+      carrierImage: "Carrier Image (PNG / JPG)", secretMessage: "Secret Message",
+      password: "Password (XOR encryption key)", passwordDec: "Password (decryption key)",
+      stegoImage: "Stego Image (PNG)",
+      hideBtn: "HIDE & DOWNLOAD", revealBtn: "REVEAL SECRET", clearBtn: "CLEAR",
+      msgPlaceholder: "Type your secret message here...",
+      pwdPlaceholder: "Enter encryption password", pwdDecodePlaceholder: "Enter decryption password",
+      noImage: "// no image selected", ready: "// ready",
+      processing: "processing... encrypting and embedding", scanning: "scanning pixels...",
+      successEncode: "SUCCESS: PNG with hidden message downloaded",
+      successDecode: "SUCCESS: message revealed",
+      noSecret: "// NO EMBEDDED SECRET FOUND IN THIS IMAGE",
+      wrongPwd: "// WRONG PASSWORD — DECRYPTION FAILED",
+      decryptedLabel: "DECRYPTED MESSAGE:",
+      copyBtn: "COPY", copied: "Copied to clipboard!",
+      showPwd: "SHOW", hidePwd: "HIDE",
+      capacity: "Capacity", chars: "chars", bytes: "bytes",
+      capacityAvailable: "Capacity:", used: "used",
+      errNoImage: "ERROR: select a carrier image first",
+      errNoMsg: "ERROR: secret message is empty",
+      errNoPwd: "ERROR: password required for encryption",
+      errNoImageDec: "ERROR: select a stego image first",
+      errNoPwdDec: "ERROR: password required for decryption",
+      errTooLarge: "Message too large. Max",
+      footerLine: "HTML5 Canvas • 100% client-side • zero network calls",
+      langLabel: "LANGUAGE", dropHere: "Drop image here",
+      toastNoFile: "Please select an image first",
+      toastCleared: "Cleared", toastPasted: "Image loaded"
+    },
+    ar: {
+      _name: "العربية", subtitle: "إخفاء الأسرار داخل الصور",
+      tabEncode: "تشفير", tabDecode: "فك التشفير",
+      encodeTitle: "إخفاء الرسالة في الصورة", decodeTitle: "كشف الرسالة المخفية",
+      carrierImage: "الصورة الحاملة (PNG / JPG)", secretMessage: "الرسالة السرية",
+      password: "كلمة المرور (مفتاح تشفير XOR)", passwordDec: "كلمة المرور (مفتاح فك التشفير)",
+      stegoImage: "الصورة الحاوية للسر (PNG)",
+      hideBtn: "إخفاء وتنزيل", revealBtn: "كشف السر", clearBtn: "مسح",
+      msgPlaceholder: "اكتب رسالتك السرية هنا...",
+      pwdPlaceholder: "أدخل كلمة مرور التشفير", pwdDecodePlaceholder: "أدخل كلمة مرور فك التشفير",
+      noImage: "// لم يتم اختيار صورة", ready: "// جاهز",
+      processing: "جاري المعالجة... التشفير والإخفاء", scanning: "جاري فحص البكسلات...",
+      successEncode: "نجاح: تم تنزيل صورة PNG مع الرسالة المخفية",
+      successDecode: "نجاح: تم كشف الرسالة",
+      noSecret: "// لا توجد رسالة سرية مخفية في هذه الصورة",
+      wrongPwd: "// كلمة مرور خاطئة — فشل فك التشفير",
+      decryptedLabel: "الرسالة المشفرة:",
+      copyBtn: "نسخ", copied: "تم النسخ إلى الحافظة!",
+      showPwd: "إظهار", hidePwd: "إخفاء",
+      capacity: "السعة", chars: "حرف", bytes: "بايت",
+      capacityAvailable: "السعة المتاحة:", used: "مستخدم",
+      errNoImage: "خطأ: اختر صورة حاملة أولاً",
+      errNoMsg: "خطأ: الرسالة السرية فارغة",
+      errNoPwd: "خطأ: كلمة المرور مطلوبة للتشفير",
+      errNoImageDec: "خطأ: اختر صورة حاوية أولاً",
+      errNoPwdDec: "خطأ: كلمة المرور مطلوبة لفك التشفير",
+      errTooLarge: "الرسالة كبيرة جداً. الحد الأقصى",
+      footerLine: "HTML5 Canvas • يعمل بالكامل في المتصفح • بدون اتصال بالشبكة",
+      langLabel: "اللغة", dropHere: "أفلت الصورة هنا",
+      toastNoFile: "يرجى اختيار صورة أولاً",
+      toastCleared: "تم المسح", toastPasted: "تم تحميل الصورة"
+    },
+    zh: {
+      _name: "中文", subtitle: "在图像中隐藏秘密",
+      tabEncode: "加密", tabDecode: "解密",
+      encodeTitle: "在图像中隐藏消息", decodeTitle: "揭示隐藏的消息",
+      carrierImage: "载体图像 (PNG / JPG)", secretMessage: "秘密消息",
+      password: "密码 (XOR 加密密钥)", passwordDec: "密码 (解密密钥)",
+      stegoImage: "隐写图像 (PNG)",
+      hideBtn: "隐藏并下载", revealBtn: "揭示秘密", clearBtn: "清除",
+      msgPlaceholder: "在此输入您的秘密消息...",
+      pwdPlaceholder: "输入加密密码", pwdDecodePlaceholder: "输入解密密码",
+      noImage: "// 未选择图像", ready: "// 就绪",
+      processing: "处理中... 加密并嵌入", scanning: "扫描像素中...",
+      successEncode: "成功: 已下载包含隐藏消息的 PNG",
+      successDecode: "成功: 已揭示消息",
+      noSecret: "// 此图像中未发现嵌入的秘密",
+      wrongPwd: "// 密码错误 — 解密失败",
+      decryptedLabel: "解密的消息:",
+      copyBtn: "复制", copied: "已复制到剪贴板!",
+      showPwd: "显示", hidePwd: "隐藏",
+      capacity: "容量", chars: "字符", bytes: "字节",
+      capacityAvailable: "容量:", used: "已用",
+      errNoImage: "错误: 请先选择载体图像",
+      errNoMsg: "错误: 秘密消息为空",
+      errNoPwd: "错误: 加密需要密码",
+      errNoImageDec: "错误: 请先选择隐写图像",
+      errNoPwdDec: "错误: 解密需要密码",
+      errTooLarge: "消息太大。最大",
+      footerLine: "HTML5 Canvas • 100% 客户端 • 零网络调用",
+      langLabel: "语言", dropHere: "拖放图像至此",
+      toastNoFile: "请先选择图像",
+      toastCleared: "已清除", toastPasted: "图像已加载"
+    },
+    es: {
+      _name: "Español", subtitle: "Oculta secretos dentro de imágenes",
+      tabEncode: "CODIFICAR", tabDecode: "DECODIFICAR",
+      encodeTitle: "OCULTAR MENSAJE EN IMAGEN", decodeTitle: "REVELAR MENSAJE OCULTO",
+      carrierImage: "Imagen portadora (PNG / JPG)", secretMessage: "Mensaje secreto",
+      password: "Contraseña (clave XOR)", passwordDec: "Contraseña (clave de descifrado)",
+      stegoImage: "Imagen estego (PNG)",
+      hideBtn: "OCULTAR Y DESCARGAR", revealBtn: "REVELAR SECRETO", clearBtn: "LIMPIAR",
+      msgPlaceholder: "Escribe tu mensaje secreto aquí...",
+      pwdPlaceholder: "Introduce la contraseña de cifrado", pwdDecodePlaceholder: "Introduce la contraseña de descifrado",
+      noImage: "// sin imagen seleccionada", ready: "// listo",
+      processing: "procesando... cifrando e incrustando", scanning: "escaneando píxeles...",
+      successEncode: "ÉXITO: PNG con mensaje oculto descargado",
+      successDecode: "ÉXITO: mensaje revelado",
+      noSecret: "// NO SE ENCONTRÓ SECRETO EN ESTA IMAGEN",
+      wrongPwd: "// CONTRASEÑA INCORRECTA — DESCIFRADO FALLIDO",
+      decryptedLabel: "MENSAJE DESCIFRADO:",
+      copyBtn: "COPIAR", copied: "¡Copiado al portapapeles!",
+      showPwd: "VER", hidePwd: "OCULTAR",
+      capacity: "Capacidad", chars: "caract", bytes: "bytes",
+      capacityAvailable: "Capacidad:", used: "usado",
+      errNoImage: "ERROR: selecciona una imagen portadora primero",
+      errNoMsg: "ERROR: el mensaje secreto está vacío",
+      errNoPwd: "ERROR: se requiere contraseña para cifrar",
+      errNoImageDec: "ERROR: selecciona una imagen estego primero",
+      errNoPwdDec: "ERROR: se requiere contraseña para descifrar",
+      errTooLarge: "Mensaje demasiado grande. Máx",
+      footerLine: "HTML5 Canvas • 100% del lado del cliente • sin red",
+      langLabel: "IDIOMA", dropHere: "Suelta la imagen aquí",
+      toastNoFile: "Selecciona una imagen primero",
+      toastCleared: "Limpiado", toastPasted: "Imagen cargada"
+    },
+    fr: {
+      _name: "Français", subtitle: "Cachez des secrets dans des images",
+      tabEncode: "CODER", tabDecode: "DÉCODER",
+      encodeTitle: "CACHER UN MESSAGE DANS L'IMAGE", decodeTitle: "RÉVÉLER LE MESSAGE CACHÉ",
+      carrierImage: "Image porteuse (PNG / JPG)", secretMessage: "Message secret",
+      password: "Mot de passe (clé XOR)", passwordDec: "Mot de passe (clé de déchiffrement)",
+      stegoImage: "Image stego (PNG)",
+      hideBtn: "CACHER ET TÉLÉCHARGER", revealBtn: "RÉVÉLER LE SECRET", clearBtn: "EFFACER",
+      msgPlaceholder: "Tapez votre message secret ici...",
+      pwdPlaceholder: "Entrez le mot de passe de chiffrement", pwdDecodePlaceholder: "Entrez le mot de passe de déchiffrement",
+      noImage: "// aucune image sélectionnée", ready: "// prêt",
+      processing: "traitement... chiffrement et intégration", scanning: "analyse des pixels...",
+      successEncode: "SUCCÈS: PNG avec message caché téléchargé",
+      successDecode: "SUCCÈS: message révélé",
+      noSecret: "// AUCUN SECRET INTÉGRÉ DANS CETTE IMAGE",
+      wrongPwd: "// MOT DE PASSE INCORRECT — ÉCHEC",
+      decryptedLabel: "MESSAGE DÉCHIFFRÉ:",
+      copyBtn: "COPIER", copied: "Copié dans le presse-papiers!",
+      showPwd: "VOIR", hidePwd: "CACHER",
+      capacity: "Capacité", chars: "caract", bytes: "octets",
+      capacityAvailable: "Capacité:", used: "utilisé",
+      errNoImage: "ERREUR: sélectionnez une image porteuse d'abord",
+      errNoMsg: "ERREUR: le message secret est vide",
+      errNoPwd: "ERREUR: mot de passe requis pour chiffrer",
+      errNoImageDec: "ERREUR: sélectionnez une image stego d'abord",
+      errNoPwdDec: "ERREUR: mot de passe requis pour déchiffrer",
+      errTooLarge: "Message trop grand. Max",
+      footerLine: "HTML5 Canvas • 100% côté client • zéro appel réseau",
+      langLabel: "LANGUE", dropHere: "Déposez l'image ici",
+      toastNoFile: "Veuillez d'abord sélectionner une image",
+      toastCleared: "Effacé", toastPasted: "Image chargée"
+    },
+    de: {
+      _name: "Deutsch", subtitle: "Verstecke Geheimnisse in Bildern",
+      tabEncode: "KODIEREN", tabDecode: "DEKODIEREN",
+      encodeTitle: "NACHRICHT IN BILD VERSTECKEN", decodeTitle: "VERSTECKTE NACHRICHT ZEIGEN",
+      carrierImage: "Trägerbild (PNG / JPG)", secretMessage: "Geheime Nachricht",
+      password: "Passwort (XOR-Schlüssel)", passwordDec: "Passwort (Entschlüsselungsschlüssel)",
+      stegoImage: "Stego-Bild (PNG)",
+      hideBtn: "VERSTECKEN & DOWNOAD", revealBtn: "GEHEIMNIS ZEIGEN", clearBtn: "LÖSCHEN",
+      msgPlaceholder: "Gib hier deine geheime Nachricht ein...",
+      pwdPlaceholder: "Verschlüsselungspasswort eingeben", pwdDecodePlaceholder: "Entschlüsselungspasswort eingeben",
+      noImage: "// kein Bild ausgewählt", ready: "// bereit",
+      processing: "verarbeite... verschlüssele und einbetten", scanning: "scanne Pixel...",
+      successEncode: "ERFOLG: PNG mit versteckter Nachricht heruntergeladen",
+      successDecode: "ERFOLG: Nachricht enthüllt",
+      noSecret: "// KEIN EINGEBETTETES GEHEIMNIS GEFUNDEN",
+      wrongPwd: "// FALSCHES PASSWORT — ENTSCHLÜSSELUNG FEHLGESCHLAGEN",
+      decryptedLabel: "ENTSCHLÜSSELTE NACHRICHT:",
+      copyBtn: "KOPIEREN", copied: "In Zwischenablage kopiert!",
+      showPwd: "ZEIGEN", hidePwd: "VERBERGEN",
+      capacity: "Kapazität", chars: "Zeichen", bytes: "Bytes",
+      capacityAvailable: "Kapazität:", used: "benutzt",
+      errNoImage: "FEHLER: zuerst Trägerbild auswählen",
+      errNoMsg: "FEHLER: geheime Nachricht ist leer",
+      errNoPwd: "FEHLER: Passwort zum Verschlüsseln erforderlich",
+      errNoImageDec: "FEHLER: zuerst Stego-Bild auswählen",
+      errNoPwdDec: "FEHLER: Passwort zum Entschlüsseln erforderlich",
+      errTooLarge: "Nachricht zu groß. Max",
+      footerLine: "HTML5 Canvas • 100% clientseitig • keine Netzaufrufe",
+      langLabel: "SPRACHE", dropHere: "Bild hier ablegen",
+      toastNoFile: "Bitte zuerst ein Bild auswählen",
+      toastCleared: "Gelöscht", toastPasted: "Bild geladen"
+    },
+    hi: {
+      _name: "हिन्दी", subtitle: "छवियों में रहस्य छिपाएं",
+      tabEncode: "एनकोड", tabDecode: "डिकोड",
+      encodeTitle: "छवि में संदेश छिपाएं", decodeTitle: "छिपे हुए संदेश को प्रकट करें",
+      carrierImage: "वाहक छवि (PNG / JPG)", secretMessage: "गुप्त संदेश",
+      password: "पासवर्ड (XOR कुंजी)", passwordDec: "पासवर्ड (डिक्रिप्शन कुंजी)",
+      stegoImage: "स्टेगो छवि (PNG)",
+      hideBtn: "छिपाएं और डाउनलोड करें", revealBtn: "रहस्य प्रकट करें", clearBtn: "साफ़ करें",
+      msgPlaceholder: "अपना गुप्त संदेश यहां लिखें...",
+      pwdPlaceholder: "एन्क्रिप्शन पासवर्ड दर्ज करें", pwdDecodePlaceholder: "डिक्रिप्शन पासवर्ड दर्ज करें",
+      noImage: "// कोई छवि चयनित नहीं", ready: "// तैयार",
+      processing: "प्रसंस्करण... एन्क्रिप्ट और एम्बेड कर रहे हैं", scanning: "पिक्सेल स्कैन कर रहे हैं...",
+      successEncode: "सफलता: छिपे हुए संदेश के साथ PNG डाउनलोड हुआ",
+      successDecode: "सफलता: संदेश प्रकट हुआ",
+      noSecret: "// इस छवि में कोई छिपा हुआ रहस्य नहीं मिला",
+      wrongPwd: "// गलत पासवर्ड — डिक्रिप्शन विफल",
+      decryptedLabel: "डिक्रिप्ट किया गया संदेश:",
+      copyBtn: "कॉपी", copied: "क्लिपबोर्ड पर कॉपी हुआ!",
+      showPwd: "दिखाएं", hidePwd: "छिपाएं",
+      capacity: "क्षमता", chars: "अक्षर", bytes: "बाइट्स",
+      capacityAvailable: "क्षमता:", used: "उपयोग",
+      errNoImage: "त्रुटि: पहले वाहक छवि चुनें",
+      errNoMsg: "त्रुटि: गुप्त संदेश खाली है",
+      errNoPwd: "त्रुटि: एन्क्रिप्शन के लिए पासवर्ड आवश्यक",
+      errNoImageDec: "त्रुटि: पहले स्टेगो छवि चुनें",
+      errNoPwdDec: "त्रुटि: डिक्रिप्शन के लिए पासवर्ड आवश्यक",
+      errTooLarge: "संदेश बहुत बड़ा है। अधिकतम",
+      footerLine: "HTML5 Canvas • 100% क्लाइंट-साइड • शून्य नेटवर्क कॉल",
+      langLabel: "भाषा", dropHere: "छवि यहां छोड़ें",
+      toastNoFile: "कृपया पहले एक छवि चुनें",
+      toastCleared: "साफ़ किया गया", toastPasted: "छवि लोड हुई"
+    },
+    ru: {
+      _name: "Русский", subtitle: "Скрывайте секреты внутри изображений",
+      tabEncode: "КОДИРОВАТЬ", tabDecode: "ДЕКОДИРОВАТЬ",
+      encodeTitle: "СКРЫТЬ СООБЩЕНИЕ В ИЗОБРАЖЕНИИ", decodeTitle: "РАСКРЫТЬ СКРЫТОЕ СООБЩЕНИЕ",
+      carrierImage: "Изображение-носитель (PNG / JPG)", secretMessage: "Секретное сообщение",
+      password: "Пароль (XOR-ключ)", passwordDec: "Пароль (ключ расшифровки)",
+      stegoImage: "Стего-изображение (PNG)",
+      hideBtn: "СКРЫТЬ И СКАЧАТЬ", revealBtn: "РАСКРЫТЬ СЕКРЕТ", clearBtn: "ОЧИСТИТЬ",
+      msgPlaceholder: "Введите секретное сообщение здесь...",
+      pwdPlaceholder: "Введите пароль шифрования", pwdDecodePlaceholder: "Введите пароль расшифровки",
+      noImage: "// изображение не выбрано", ready: "// готово",
+      processing: "обработка... шифрование и встраивание", scanning: "сканирование пикселей...",
+      successEncode: "УСПЕХ: PNG со скрытым сообщением загружен",
+      successDecode: "УСПЕХ: сообщение раскрыто",
+      noSecret: "// В ЭТОМ ИЗОБРАЖЕНИИ НЕТ СКРЫТОГО СЕКРЕТА",
+      wrongPwd: "// НЕВЕРНЫЙ ПАРОЛЬ — ОШИБКА РАСШИФРОВКИ",
+      decryptedLabel: "РАСШИФРОВАННОЕ СООБЩЕНИЕ:",
+      copyBtn: "КОПИРОВАТЬ", copied: "Скопировано в буфер обмена!",
+      showPwd: "ПОКАЗАТЬ", hidePwd: "СКРЫТЬ",
+      capacity: "Ёмкость", chars: "симв", bytes: "байт",
+      capacityAvailable: "Ёмкость:", used: "использовано",
+      errNoImage: "ОШИБКА: сначала выберите изображение-носитель",
+      errNoMsg: "ОШИБКА: секретное сообщение пусто",
+      errNoPwd: "ОШИБКА: требуется пароль для шифрования",
+      errNoImageDec: "ОШИБКА: сначала выберите стего-изображение",
+      errNoPwdDec: "ОШИБКА: требуется пароль для расшифровки",
+      errTooLarge: "Сообщение слишком велико. Макс",
+      footerLine: "HTML5 Canvas • 100% на стороне клиента • без сети",
+      langLabel: "ЯЗЫК", dropHere: "Перетащите изображение сюда",
+      toastNoFile: "Сначала выберите изображение",
+      toastCleared: "Очищено", toastPasted: "Изображение загружено"
+    },
+    ja: {
+      _name: "日本語", subtitle: "画像の中に秘密を隠す",
+      tabEncode: "エンコード", tabDecode: "デコード",
+      encodeTitle: "画像にメッセージを隠す", decodeTitle: "隠されたメッセージを表示",
+      carrierImage: "搬送画像 (PNG / JPG)", secretMessage: "秘密のメッセージ",
+      password: "パスワード (XOR鍵)", passwordDec: "パスワード (復号鍵)",
+      stegoImage: "ステゴ画像 (PNG)",
+      hideBtn: "隠してダウンロード", revealBtn: "秘密を表示", clearBtn: "クリア",
+      msgPlaceholder: "ここに秘密のメッセージを入力...",
+      pwdPlaceholder: "暗号化パスワードを入力", pwdDecodePlaceholder: "復号パスワードを入力",
+      noImage: "// 画像未選択", ready: "// 準備完了",
+      processing: "処理中... 暗号化と埋め込み", scanning: "ピクセル走査中...",
+      successEncode: "成功: 隠しメッセージ入りPNGをダウンロード",
+      successDecode: "成功: メッセージを表示",
+      noSecret: "// この画像に秘密は見つかりません",
+      wrongPwd: "// パスワードが違います — 復号失敗",
+      decryptedLabel: "復号されたメッセージ:",
+      copyBtn: "コピー", copied: "クリップボードにコピーしました!",
+      showPwd: "表示", hidePwd: "非表示",
+      capacity: "容量", chars: "文字", bytes: "バイト",
+      capacityAvailable: "容量:", used: "使用",
+      errNoImage: "エラー: 先に搬送画像を選択",
+      errNoMsg: "エラー: 秘密メッセージが空",
+      errNoPwd: "エラー: 暗号化にパスワードが必要",
+      errNoImageDec: "エラー: 先にステゴ画像を選択",
+      errNoPwdDec: "エラー: 復号にパスワードが必要",
+      errTooLarge: "メッセージが大きすぎます。最大",
+      footerLine: "HTML5 Canvas • 100%クライアント側 • ネットワーク通信なし",
+      langLabel: "言語", dropHere: "画像をここにドロップ",
+      toastNoFile: "先に画像を選択してください",
+      toastCleared: "クリアしました", toastPasted: "画像を読み込みました"
+    },
+    ko: {
+      _name: "한국어", subtitle: "이미지 안에 비밀을 숨기세요",
+      tabEncode: "인코드", tabDecode: "디코드",
+      encodeTitle: "이미지에 메시지 숨기기", decodeTitle: "숨겨진 메시지 드러내기",
+      carrierImage: "운반 이미지 (PNG / JPG)", secretMessage: "비밀 메시지",
+      password: "비밀번호 (XOR 키)", passwordDec: "비밀번호 (복호화 키)",
+      stegoImage: "스테고 이미지 (PNG)",
+      hideBtn: "숨기고 다운로드", revealBtn: "비밀 드러내기", clearBtn: "지우기",
+      msgPlaceholder: "여기에 비밀 메시지를 입력...",
+      pwdPlaceholder: "암호화 비밀번호 입력", pwdDecodePlaceholder: "복호화 비밀번호 입력",
+      noImage: "// 이미지 미선택", ready: "// 준비됨",
+      processing: "처리 중... 암호화 및 삽입", scanning: "픽셀 스캔 중...",
+      successEncode: "성공: 숨겨진 메시지가 있는 PNG 다운로드",
+      successDecode: "성공: 메시지 드러남",
+      noSecret: "// 이 이미지에 숨겨진 비밀이 없습니다",
+      wrongPwd: "// 잘못된 비밀번호 — 복호화 실패",
+      decryptedLabel: "복호화된 메시지:",
+      copyBtn: "복사", copied: "클립보드에 복사됨!",
+      showPwd: "표시", hidePwd: "숨기기",
+      capacity: "용량", chars: "문자", bytes: "바이트",
+      capacityAvailable: "용량:", used: "사용됨",
+      errNoImage: "오류: 먼저 운반 이미지 선택",
+      errNoMsg: "오류: 비밀 메시지가 비어 있음",
+      errNoPwd: "오류: 암호화에 비밀번호 필요",
+      errNoImageDec: "오류: 먼저 스테고 이미지 선택",
+      errNoPwdDec: "오류: 복호화에 비밀번호 필요",
+      errTooLarge: "메시지가 너무 큽니다. 최대",
+      footerLine: "HTML5 Canvas • 100% 클라이언트측 • 네트워크 호출 없음",
+      langLabel: "언어", dropHere: "이미지를 여기에 놓으세요",
+      toastNoFile: "먼저 이미지를 선택하세요",
+      toastCleared: "지워짐", toastPasted: "이미지 로드됨"
+    },
+    pt: {
+      _name: "Português", subtitle: "Esconda segredos dentro de imagens",
+      tabEncode: "CODIFICAR", tabDecode: "DECODIFICAR",
+      encodeTitle: "ESCONDER MENSAGEM NA IMAGEM", decodeTitle: "REVELAR MENSAGEM OCULTA",
+      carrierImage: "Imagem portadora (PNG / JPG)", secretMessage: "Mensagem secreta",
+      password: "Senha (chave XOR)", passwordDec: "Senha (chave de descriptografia)",
+      stegoImage: "Imagem estego (PNG)",
+      hideBtn: "ESCONDER E BAIXAR", revealBtn: "REVELAR SEGREDO", clearBtn: "LIMPAR",
+      msgPlaceholder: "Digite sua mensagem secreta aqui...",
+      pwdPlaceholder: "Digite a senha de criptografia", pwdDecodePlaceholder: "Digite a senha de descriptografia",
+      noImage: "// nenhuma imagem selecionada", ready: "// pronto",
+      processing: "processando... criptografando e incorporando", scanning: "escaneando pixels...",
+      successEncode: "SUCESSO: PNG com mensagem oculta baixado",
+      successDecode: "SUCESSO: mensagem revelada",
+      noSecret: "// NENHUM SEGREDO ENCONTRADO NESTA IMAGEM",
+      wrongPwd: "// SENHA INCORRETA — FALHA NA DESCRIPTOGRAFIA",
+      decryptedLabel: "MENSAGEM DESCRIPTOGRAFADA:",
+      copyBtn: "COPIAR", copied: "Copiado para a área de transferência!",
+      showPwd: "VER", hidePwd: "OCULTAR",
+      capacity: "Capacidade", chars: "caract", bytes: "bytes",
+      capacityAvailable: "Capacidade:", used: "usado",
+      errNoImage: "ERRO: selecione uma imagem portadora primeiro",
+      errNoMsg: "ERRO: a mensagem secreta está vazia",
+      errNoPwd: "ERRO: senha necessária para criptografar",
+      errNoImageDec: "ERRO: selecione uma imagem estego primeiro",
+      errNoPwdDec: "ERRO: senha necessária para descriptografar",
+      errTooLarge: "Mensagem muito grande. Máx",
+      footerLine: "HTML5 Canvas • 100% lado do cliente • sem rede",
+      langLabel: "IDIOMA", dropHere: "Solte a imagem aqui",
+      toastNoFile: "Selecione uma imagem primeiro",
+      toastCleared: "Limpo", toastPasted: "Imagem carregada"
+    },
+    it: {
+      _name: "Italiano", subtitle: "Nascondi segreti dentro le immagini",
+      tabEncode: "CODIFICA", tabDecode: "DECODIFICA",
+      encodeTitle: "NASCONDI MESSAGGIO NELL'IMMAGINE", decodeTitle: "RIVELA MESSAGGIO NASCOSTO",
+      carrierImage: "Immagine portante (PNG / JPG)", secretMessage: "Messaggio segreto",
+      password: "Password (chiave XOR)", passwordDec: "Password (chiave di decrittazione)",
+      stegoImage: "Immagine stego (PNG)",
+      hideBtn: "NASCONDI E SCARICA", revealBtn: "RIVELA SEGRETO", clearBtn: "PULISCI",
+      msgPlaceholder: "Scrivi qui il tuo messaggio segreto...",
+      pwdPlaceholder: "Inserisci la password di cifratura", pwdDecodePlaceholder: "Inserisci la password di decifratura",
+      noImage: "// nessuna immagine selezionata", ready: "// pronto",
+      processing: "elaborazione... cifratura e incorporamento", scanning: "scansione pixel...",
+      successEncode: "SUCCESSO: PNG con messaggio nascosto scaricato",
+      successDecode: "SUCCESSO: messaggio rivelato",
+      noSecret: "// NESSUN SEGRETO TROVATO IN QUESTA IMMAGINE",
+      wrongPwd: "// PASSWORD ERRATA — DECODIFICA FALLITA",
+      decryptedLabel: "MESSAGGIO DECIFRATO:",
+      copyBtn: "COPIA", copied: "Copiato negli appunti!",
+      showPwd: "MOSTRA", hidePwd: "NASCONDI",
+      capacity: "Capacità", chars: "caratt", bytes: "byte",
+      capacityAvailable: "Capacità:", used: "usato",
+      errNoImage: "ERRORE: seleziona prima un'immagine portante",
+      errNoMsg: "ERRORE: il messaggio segreto è vuoto",
+      errNoPwd: "ERRORE: password richiesta per cifrare",
+      errNoImageDec: "ERRORE: seleziona prima un'immagine stego",
+      errNoPwdDec: "ERRORE: password richiesta per decifrare",
+      errTooLarge: "Messaggio troppo grande. Max",
+      footerLine: "HTML5 Canvas • 100% lato client • nessuna chiamata di rete",
+      langLabel: "LINGUA", dropHere: "Trascina l'immagine qui",
+      toastNoFile: "Seleziona prima un'immagine",
+      toastCleared: "Pulito", toastPasted: "Immagine caricata"
+    },
+    tr: {
+      _name: "Türkçe", subtitle: "Görüntülerin içine sırlar gizle",
+      tabEncode: "ŞİFRELE", tabDecode: "ÇÖZ",
+      encodeTitle: "MESAJI GÖRÜNTÜYE GİZLE", decodeTitle: "GİZLİ MESAJI ORTAYA ÇIKAR",
+      carrierImage: "Taşıyıcı görüntü (PNG / JPG)", secretMessage: "Gizli mesaj",
+      password: "Parola (XOR anahtarı)", passwordDec: "Parola (çözme anahtarı)",
+      stegoImage: "Stego görüntü (PNG)",
+      hideBtn: "GİZLE VE İNDİR", revealBtn: "SIRRI ORTAYA ÇIKAR", clearBtn: "TEMİZLE",
+      msgPlaceholder: "Gizli mesajınızı buraya yazın...",
+      pwdPlaceholder: "Şifreleme parolasını girin", pwdDecodePlaceholder: "Çözme parolasını girin",
+      noImage: "// görüntü seçilmedi", ready: "// hazır",
+      processing: "işleniyor... şifreleniyor ve gömülüyor", scanning: "pikseller taranıyor...",
+      successEncode: "BAŞARILI: gizli mesaj içeren PNG indirildi",
+      successDecode: "BAŞARILI: mesaj ortaya çıktı",
+      noSecret: "// BU GÖRÜNTÜDE GİZLİ SIR BULUNAMADI",
+      wrongPwd: "// YANLIŞ PAROLA — ÇÖZME BAŞARISIZ",
+      decryptedLabel: "ÇÖZÜLMÜŞ MESAJ:",
+      copyBtn: "KOPYALA", copied: "Panoya kopyalandı!",
+      showPwd: "GÖSTER", hidePwd: "GİZLE",
+      capacity: "Kapasite", chars: "karakter", bytes: "bayt",
+      capacityAvailable: "Kapasite:", used: "kullanılan",
+      errNoImage: "HATA: önce taşıyıcı görüntü seçin",
+      errNoMsg: "HATA: gizli mesaj boş",
+      errNoPwd: "HATA: şifreleme için parola gerekli",
+      errNoImageDec: "HATA: önce stego görüntü seçin",
+      errNoPwdDec: "HATA: çözme için parola gerekli",
+      errTooLarge: "Mesaj çok büyük. Maks",
+      footerLine: "HTML5 Canvas • %100 istemci tarafı • ağ çağrısı yok",
+      langLabel: "DİL", dropHere: "Görüntüyü buraya bırakın",
+      toastNoFile: "Önce bir görüntü seçin",
+      toastCleared: "Temizlendi", toastPasted: "Görüntü yüklendi"
+    },
+    nl: {
+      _name: "Nederlands", subtitle: "Verberg geheimen in afbeeldingen",
+      tabEncode: "CODEREN", tabDecode: "DECODEREN",
+      encodeTitle: "BERICHT IN AFBEELDING VERBERGEN", decodeTitle: "VERBORGEN BERICHT ONTHULLEN",
+      carrierImage: "Dragende afbeelding (PNG / JPG)", secretMessage: "Geheim bericht",
+      password: "Wachtwoord (XOR-sleutel)", passwordDec: "Wachtwoord (ontcijferingssleutel)",
+      stegoImage: "Stego-afbeelding (PNG)",
+      hideBtn: "VERBERGEN & DOWNOAD", revealBtn: "GEHEIM ONTHULLEN", clearBtn: "WISSEN",
+      msgPlaceholder: "Typ hier je geheime bericht...",
+      pwdPlaceholder: "Voer versleutelwachtwoord in", pwdDecodePlaceholder: "Voer ontcijferwachtwoord in",
+      noImage: "// geen afbeelding geselecteerd", ready: "// klaar",
+      processing: "verwerken... versleutelen en invoegen", scanning: "pixels scannen...",
+      successEncode: "SUCCES: PNG met verborgen bericht gedownload",
+      successDecode: "SUCCES: bericht onthuld",
+      noSecret: "// GEEN VERBORGEN GEHEIM GEVONDEN IN DEZE AFBEELDING",
+      wrongPwd: "// VERKEERD WACHTWOORD — ONTCIJFERING MISLUKT",
+      decryptedLabel: "ONTCIJFERD BERICHT:",
+      copyBtn: "KOPIËREN", copied: "Naar klembord gekopieerd!",
+      showPwd: "TONEN", hidePwd: "VERBERGEN",
+      capacity: "Capaciteit", chars: "tekens", bytes: "bytes",
+      capacityAvailable: "Capaciteit:", used: "gebruikt",
+      errNoImage: "FOUT: selecteer eerst een dragende afbeelding",
+      errNoMsg: "FOUT: geheim bericht is leeg",
+      errNoPwd: "FOUT: wachtwoord vereist voor versleuteling",
+      errNoImageDec: "FOUT: selecteer eerst een stego-afbeelding",
+      errNoPwdDec: "FOUT: wachtwoord vereist voor ontcijfering",
+      errTooLarge: "Bericht te groot. Max",
+      footerLine: "HTML5 Canvas • 100% client-side • geen netwerkaanroepen",
+      langLabel: "TAAL", dropHere: "Sleep afbeelding hierheen",
+      toastNoFile: "Selecteer eerst een afbeelding",
+      toastCleared: "Gewist", toastPasted: "Afbeelding geladen"
+    },
+    fa: {
+      _name: "فارسی", subtitle: "اسرار را درون تصاویر پنهان کنید",
+      tabEncode: "رمزگذاری", tabDecode: "رمزگشایی",
+      encodeTitle: "پنهان کردن پیام در تصویر", decodeTitle: "آشکار کردن پیام پنهان",
+      carrierImage: "تصویر حامل (PNG / JPG)", secretMessage: "پیام مخفی",
+      password: "رمز عبور (کلید XOR)", passwordDec: "رمز عبور (کلید رمزگشایی)",
+      stegoImage: "تصویر استگو (PNG)",
+      hideBtn: "پنهان و دانلود", revealBtn: "آشکار کردن راز", clearBtn: "پاک کردن",
+      msgPlaceholder: "پیام مخفی خود را اینجا بنویسید...",
+      pwdPlaceholder: "رمز عبور رمزگذاری را وارد کنید", pwdDecodePlaceholder: "رمز عبور رمزگشایی را وارد کنید",
+      noImage: "// تصویری انتخاب نشده", ready: "// آماده",
+      processing: "در حال پردازش... رمزگذاری و جاسازی", scanning: "در حال اسکن پیکسل‌ها...",
+      successEncode: "موفقیت: PNG با پیام پنهان دانلود شد",
+      successDecode: "موفقیت: پیام آشکار شد",
+      noSecret: "// هیچ راز پنهانی در این تصویر یافت نشد",
+      wrongPwd: "// رمز عبور اشتباه — رمزگشایی ناموفق",
+      decryptedLabel: "پیام رمزگشایی شده:",
+      copyBtn: "کپی", copied: "در کلیپ‌بورد کپی شد!",
+      showPwd: "نمایش", hidePwd: "پنهان",
+      capacity: "ظرفیت", chars: "نویسه", bytes: "بایت",
+      capacityAvailable: "ظرفیت:", used: "استفاده شده",
+      errNoImage: "خطا: ابتدا یک تصویر حامل انتخاب کنید",
+      errNoMsg: "خطا: پیام مخفی خالی است",
+      errNoPwd: "خطا: برای رمزگذاری به رمز عبور نیاز است",
+      errNoImageDec: "خطا: ابتدا یک تصویر استگو انتخاب کنید",
+      errNoPwdDec: "خطا: برای رمزگشایی به رمز عبور نیاز است",
+      errTooLarge: "پیام خیلی بزرگ است. حداکثر",
+      footerLine: "HTML5 Canvas • 100% سمت کلاینت • بدون تماس شبکه",
+      langLabel: "زبان", dropHere: "تصویر را اینجا رها کنید",
+      toastNoFile: "ابتدا یک تصویر انتخاب کنید",
+      toastCleared: "پاک شد", toastPasted: "تصویر بارگذاری شد"
+    },
+    ur: {
+      _name: "اردو", subtitle: "تصاویر میں راز چھپائیں",
+      tabEncode: "خفیہ کریں", tabDecode: "ڈی کوڈ",
+      encodeTitle: "تصویر میں پیغام چھپائیں", decodeTitle: "چھپا ہوا پیغام ظاہر کریں",
+      carrierImage: "حامل تصویر (PNG / JPG)", secretMessage: "خفیہ پیغام",
+      password: "پاس ورڈ (XOR کلید)", passwordDec: "پاس ورڈ (ڈکرپشن کلید)",
+      stegoImage: "اسٹیگو تصویر (PNG)",
+      hideBtn: "چھپائیں اور ڈاؤن لوڈ", revealBtn: "راز ظاہر کریں", clearBtn: "صاف کریں",
+      msgPlaceholder: "اپنا خفیہ پیغام یہاں لکھیں...",
+      pwdPlaceholder: "خفیہ کاری پاس ورڈ درج کریں", pwdDecodePlaceholder: "ڈکرپشن پاس ورڈ درج کریں",
+      noImage: "// کوئی تصویر منتخب نہیں", ready: "// تیار",
+      processing: "پروسیسنگ... خفیہ کاری اور اندراج", scanning: "پکسلز اسکین ہو رہے ہیں...",
+      successEncode: "کامیابی: خفیہ پیغام کے ساتھ PNG ڈاؤن لوڈ ہوا",
+      successDecode: "کامیابی: پیغام ظاہر ہوا",
+      noSecret: "// اس تصویر میں کوئی چھپا ہوا راز نہیں ملا",
+      wrongPwd: "// غلط پاس ورڈ — ڈکرپشن ناکام",
+      decryptedLabel: "ڈکرپٹڈ پیغام:",
+      copyBtn: "کاپی", copied: "کلپ بورڈ میں کاپی ہو گیا!",
+      showPwd: "دکھائیں", hidePwd: "چھپائیں",
+      capacity: "صلاحیت", chars: "حروف", bytes: "بائٹس",
+      capacityAvailable: "صلاحیت:", used: "استعمال شدہ",
+      errNoImage: "خرابی: پہلے حامل تصویر منتخب کریں",
+      errNoMsg: "خرابی: خفیہ پیغام خالی ہے",
+      errNoPwd: "خرابی: خفیہ کاری کے لیے پاس ورڈ ضروری",
+      errNoImageDec: "خرابی: پہلے اسٹیگو تصویر منتخب کریں",
+      errNoPwdDec: "خرابی: ڈکرپشن کے لیے پاس ورڈ ضروری",
+      errTooLarge: "پیغام بہت بڑا ہے۔ زیادہ سے زیادہ",
+      footerLine: "HTML5 Canvas • 100% کلائنٹ سائڈ • نیٹ ورک کالز نہیں",
+      langLabel: "زبان", dropHere: "تصویر یہاں چھوڑیں",
+      toastNoFile: "براہ کرم پہلے ایک تصویر منتخب کریں",
+      toastCleared: "صاف کیا گیا", toastPasted: "تصویر لوڈ ہو گئی"
+    },
+    he: {
+      _name: "עברית", subtitle: "הסתר סודות בתוך תמונות",
+      tabEncode: "הצפן", tabDecode: "פענח",
+      encodeTitle: "הסתר הודעה בתמונה", decodeTitle: "חשוף הודעה נסתרת",
+      carrierImage: "תמונה נושאת (PNG / JPG)", secretMessage: "הודעה סודית",
+      password: "סיסמה (מפתח XOR)", passwordDec: "סיסמה (מפתח פענוח)",
+      stegoImage: "תמונת סטגו (PNG)",
+      hideBtn: "הסתר והורד", revealBtn: "חשוף סוד", clearBtn: "נקה",
+      msgPlaceholder: "כתוב כאן את ההודעה הסודית שלך...",
+      pwdPlaceholder: "הזן סיסמת הצפנה", pwdDecodePlaceholder: "הזן סיסמת פענוח",
+      noImage: "// לא נבחרה תמונה", ready: "// מוכן",
+      processing: "מעבד... מצפין ומטמיע", scanning: "סורק פיקסלים...",
+      successEncode: "הצלחה: PNG עם הודעה נסתרת הורד",
+      successDecode: "הצלחה: ההודעה נחשפה",
+      noSecret: "// לא נמצא סוד מוטמע בתמונה זו",
+      wrongPwd: "// סיסמה שגויה — פענוח נכשל",
+      decryptedLabel: "הודעה מפוענחת:",
+      copyBtn: "העתק", copied: "הועתק ללוח!",
+      showPwd: "הצג", hidePwd: "הסתר",
+      capacity: "קיבולת", chars: "תווים", bytes: "בתים",
+      capacityAvailable: "קיבולת:", used: "בשימוש",
+      errNoImage: "שגיאה: בחר תחילה תמונה נושאת",
+      errNoMsg: "שגיאה: ההודעה הסודית ריקה",
+      errNoPwd: "שגיאה: נדרשת סיסמה להצפנה",
+      errNoImageDec: "שגיאה: בחר תחילה תמונת סטגו",
+      errNoPwdDec: "שגיאה: נדרשת סיסמה לפענוח",
+      errTooLarge: "ההודעה גדולה מדי. מקס",
+      footerLine: "HTML5 Canvas • 100% בצד הלקוח • ללא קריאות רשת",
+      langLabel: "שפה", dropHere: "זרוק תמונה לכאן",
+      toastNoFile: "נא לבחור תמונה תחילה",
+      toastCleared: "נוקה", toastPasted: "התמונה נטענה"
+    },
+    id: {
+      _name: "Indonesia", subtitle: "Sembunyikan rahasia di dalam gambar",
+      tabEncode: "ENKOD", tabDecode: "DEKOD",
+      encodeTitle: "SEMBUNYIKAN PESAN DI GAMBAR", decodeTitle: "UNGKAP PESAN TERSEMBUNYI",
+      carrierImage: "Gambar pembawa (PNG / JPG)", secretMessage: "Pesan rahasia",
+      password: "Kata sandi (kunci XOR)", passwordDec: "Kata sandi (kunci dekripsi)",
+      stegoImage: "Gambar stego (PNG)",
+      hideBtn: "SEMBUNYIKAN & UNDUH", revealBtn: "UNGKAP RAHASIA", clearBtn: "BERSIHKAN",
+      msgPlaceholder: "Ketik pesan rahasia Anda di sini...",
+      pwdPlaceholder: "Masukkan kata sandi enkripsi", pwdDecodePlaceholder: "Masukkan kata sandi dekripsi",
+      noImage: "// tidak ada gambar dipilih", ready: "// siap",
+      processing: "memproses... mengenkripsi dan menanam", scanning: "memindai piksel...",
+      successEncode: "BERHASIL: PNG dengan pesan tersembunyi diunduh",
+      successDecode: "BERHASIL: pesan diungkap",
+      noSecret: "// TIDAK ADA RAHASIA DITEMUKAN DI GAMBAR INI",
+      wrongPwd: "// KATA SANDI SALAH — DEKRIPSI GAGAL",
+      decryptedLabel: "PESAN TERDEKRIPSI:",
+      copyBtn: "SALIN", copied: "Disalin ke papan klip!",
+      showPwd: "TAMPILKAN", hidePwd: "SEMBUNYIKAN",
+      capacity: "Kapasitas", chars: "karakter", bytes: "byte",
+      capacityAvailable: "Kapasitas:", used: "dipakai",
+      errNoImage: "KESALAHAN: pilih gambar pembawa dulu",
+      errNoMsg: "KESALAHAN: pesan rahasia kosong",
+      errNoPwd: "KESALAHAN: kata sandi diperlukan untuk enkripsi",
+      errNoImageDec: "KESALAHAN: pilih gambar stego dulu",
+      errNoPwdDec: "KESALAHAN: kata sandi diperlukan untuk dekripsi",
+      errTooLarge: "Pesan terlalu besar. Maks",
+      footerLine: "HTML5 Canvas • 100% sisi klien • tanpa panggilan jaringan",
+      langLabel: "BAHASA", dropHere: "Jatuhkan gambar di sini",
+      toastNoFile: "Pilih gambar dulu",
+      toastCleared: "Dibersihkan", toastPasted: "Gambar dimuat"
+    },
+    pl: {
+      _name: "Polski", subtitle: "Ukrywaj sekrety w obrazach",
+      tabEncode: "KODUJ", tabDecode: "DEKODUJ",
+      encodeTitle: "UKRYJ WIADOMOŚĆ W OBRAZIE", decodeTitle: "ODKRYJ UKRYTĄ WIADOMOŚĆ",
+      carrierImage: "Obraz nośny (PNG / JPG)", secretMessage: "Tajna wiadomość",
+      password: "Hasło (klucz XOR)", passwordDec: "Hasło (klucz deszyfrowania)",
+      stegoImage: "Obraz stego (PNG)",
+      hideBtn: "UKRYJ I POBIERZ", revealBtn: "ODKRYJ SEKRET", clearBtn: "WYCZYŚĆ",
+      msgPlaceholder: "Wpisz swoją tajną wiadomość tutaj...",
+      pwdPlaceholder: "Wprowadź hasło szyfrowania", pwdDecodePlaceholder: "Wprowadź hasło deszyfrowania",
+      noImage: "// nie wybrano obrazu", ready: "// gotowe",
+      processing: "przetwarzanie... szyfrowanie i osadzanie", scanning: "skanowanie pikseli...",
+      successEncode: "SUKCES: pobrano PNG z ukrytą wiadomością",
+      successDecode: "SUKCES: wiadomość odkryta",
+      noSecret: "// NIE ZNALEZIONO UKRYTEGO SEKRETU W TYM OBRAZIE",
+      wrongPwd: "// BŁĘDNE HASŁO — DESZYFROWANIE NIEUDANE",
+      decryptedLabel: "ODSZYFROWANA WIADOMOŚĆ:",
+      copyBtn: "KOPIUJ", copied: "Skopiowano do schowka!",
+      showPwd: "POKAŻ", hidePwd: "UKRYJ",
+      capacity: "Pojemność", chars: "znaków", bytes: "bajtów",
+      capacityAvailable: "Pojemność:", used: "użyto",
+      errNoImage: "BŁĄD: najpierw wybierz obraz nośny",
+      errNoMsg: "BŁĄD: tajna wiadomość jest pusta",
+      errNoPwd: "BŁĄD: hasło wymagane do szyfrowania",
+      errNoImageDec: "BŁĄD: najpierw wybierz obraz stego",
+      errNoPwdDec: "BŁĄD: hasło wymagane do deszyfrowania",
+      errTooLarge: "Wiadomość za duża. Maks",
+      footerLine: "HTML5 Canvas • 100% po stronie klienta • zero wywołań sieciowych",
+      langLabel: "JĘZYK", dropHere: "Upuść obraz tutaj",
+      toastNoFile: "Najpierw wybierz obraz",
+      toastCleared: "Wyczyszczono", toastPasted: "Obraz wczytany"
+    },
+    sv: {
+      _name: "Svenska", subtitle: "Göm hemligheter i bilder",
+      tabEncode: "KODA", tabDecode: "AVKODA",
+      encodeTitle: "GÖM MEDDELANDE I BILD", decodeTitle: "AVSLÖJA DOLT MEDDELANDE",
+      carrierImage: "Bärarbild (PNG / JPG)", secretMessage: "Hemligt meddelande",
+      password: "Lösenord (XOR-nyckel)", passwordDec: "Lösenord (avkrypteringsnyckel)",
+      stegoImage: "Stego-bild (PNG)",
+      hideBtn: "GÖM & LADDA NER", revealBtn: "AVSLÖJA HEMlighet", clearBtn: "RENSA",
+      msgPlaceholder: "Skriv ditt hemliga meddelande här...",
+      pwdPlaceholder: "Ange krypteringslösenord", pwdDecodePlaceholder: "Ange avkrypteringslösenord",
+      noImage: "// ingen bild vald", ready: "// redo",
+      processing: "bearbetar... krypterar och bäddar in", scanning: "skannar pixlar...",
+      successEncode: "LYCKAT: PNG med dolt meddelande nedladdat",
+      successDecode: "LYCKAT: meddelande avslöjat",
+      noSecret: "// INGEN DOLD HEMlighet HITTADES I DENNA BILD",
+      wrongPwd: "// FEL LÖSENORD — AVKRYPTERING MISSLYCKADES",
+      decryptedLabel: "AVKRYPTERAT MEDDELANDE:",
+      copyBtn: "KOPIERA", copied: "Kopierat till urklipp!",
+      showPwd: "VISA", hidePwd: "GÖM",
+      capacity: "Kapacitet", chars: "tecken", bytes: "byte",
+      capacityAvailable: "Kapacitet:", used: "använt",
+      errNoImage: "FEL: välj en bärarbild först",
+      errNoMsg: "FEL: hemligt meddelande är tomt",
+      errNoPwd: "FEL: lösenord krävs för kryptering",
+      errNoImageDec: "FEL: välj en stego-bild först",
+      errNoPwdDec: "FEL: lösenord krävs för avkryptering",
+      errTooLarge: "Meddelandet för stort. Max",
+      footerLine: "HTML5 Canvas • 100% på klientsidan • inga nätverksanrop",
+      langLabel: "SPRÅK", dropHere: "Släpp bilden här",
+      toastNoFile: "Välj en bild först",
+      toastCleared: "Rensat", toastPasted: "Bild laddad"
+    }
+  };
+
+  /* ============================================================
+   * Apply translations to all [data-i18n] / [data-i18n-ph] nodes
+   * Sets document dir + lang for proper RTL rendering.
+   * ============================================================ */
+  var currentLang = 'en';
+
+  function t(key) {
+    var dict = I18N[currentLang] || I18N.en;
+    return dict[key] || I18N.en[key] || key;
+  }
+
+  function applyLanguage(lang) {
+    if (!I18N[lang]) lang = 'en';
+    currentLang = lang;
+    var isRTL = !!RTL_LANGS[lang];
+
+    document.documentElement.lang = lang;
+    document.documentElement.dir = isRTL ? 'rtl' : 'ltr';
+
+    // Text content
+    var nodes = document.querySelectorAll('[data-i18n]');
+    for (var i = 0; i < nodes.length; i++) {
+      var key = nodes[i].getAttribute('data-i18n');
+      nodes[i].textContent = t(key);
+    }
+    // Placeholders
+    var phs = document.querySelectorAll('[data-i18n-ph]');
+    for (var j = 0; j < phs.length; j++) {
+      var pk = phs[j].getAttribute('data-i18n-ph');
+      phs[j].setAttribute('placeholder', t(pk));
+    }
+    // Status bars (preserve current state if not the default "ready")
+    if ($('encode-status').classList.contains('ok') ||
+        $('encode-status').classList.contains('alert')) {
+      // leave current status text intact
+    } else {
+      $('encode-status').textContent = t('ready');
+    }
+    if ($('decode-status').classList.contains('ok') ||
+        $('decode-status').classList.contains('alert')) {
+      // leave current status text intact
+    } else {
+      $('decode-status').textContent = t('ready');
+    }
+
+    // Persist preference
+    try { localStorage.setItem('stego-lang', lang); } catch (e) {}
+
+    // Refresh dynamic meta info
+    updateEncodeMeta();
+  }
+
+  /* ---------- Language selector ---------- */
+  $('lang-select').addEventListener('change', function (e) {
+    applyLanguage(e.target.value);
+  });
+
+  /* ---------- Restore saved language ---------- */
+  try {
+    var saved = localStorage.getItem('stego-lang');
+    if (saved && I18N[saved]) {
+      $('lang-select').value = saved;
+    }
+  } catch (e) {}
+  applyLanguage($('lang-select').value);
+
+  /* ============================================================
+   * Tab switching
+   * ============================================================ */
+  var tabBtns = document.querySelectorAll('.tab-btn');
+  for (var i = 0; i < tabBtns.length; i++) {
+    tabBtns[i].addEventListener('click', function () {
+      for (var k = 0; k < tabBtns.length; k++) tabBtns[k].classList.remove('active');
+      var panels = document.querySelectorAll('.panel');
+      for (var m = 0; m < panels.length; m++) panels[m].classList.remove('active');
+      this.classList.add('active');
+      $(this.dataset.tab + '-panel').classList.add('active');
+    });
+  }
+
+  /* ============================================================
+   * Image preview + clear button + drag/drop
+   * ============================================================ */
+  function showPreview(previewId, dataUrl) {
+    var el = $(previewId);
+    el.innerHTML =
+      '<img src="' + dataUrl + '" alt="preview">' +
+      '<button class="preview-clear" aria-label="Remove image">×</button>';
+    el.classList.add('has-image');
+    // Attach clear handler
+    var clearBtn = el.querySelector('.preview-clear');
+    clearBtn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      clearPreview(previewId);
+    });
+  }
+
+  function clearPreview(previewId) {
+    var el = $(previewId);
+    el.innerHTML = '<span class="preview-placeholder" data-i18n="noImage">' + t('noImage') + '</span>';
+    el.classList.remove('has-image');
+    // Reset the corresponding file input
+    var inputId = previewId.replace('-preview', '-image');
+    $(inputId).value = '';
+    if (previewId === 'encode-preview') updateEncodeMeta();
+  }
+
+  function attachPreview(inputId, previewId) {
+    $(inputId).addEventListener('change', function (e) {
+      var file = e.target.files[0];
+      if (!file) return;
+      var reader = new FileReader();
+      reader.onload = function (ev) {
+        showPreview(previewId, ev.target.result);
+        if (previewId === 'encode-preview') {
+          // Load image to compute capacity
+          var img = new Image();
+          img.onload = function () {
+            encodeCapacityBytes = Math.floor((img.naturalWidth * img.naturalHeight * 4) / 8) - 8;
+            updateEncodeMeta();
+          };
+          img.src = ev.target.result;
+        }
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+  attachPreview('encode-image', 'encode-preview');
+  attachPreview('decode-image', 'decode-preview');
+
+  /* ---------- Drag & drop ---------- */
+  function attachDrop(zoneId, inputId, previewId) {
+    var zone = $(zoneId);
+    zone.addEventListener('dragover', function (e) {
+      e.preventDefault();
+      zone.classList.add('dragover');
+    });
+    zone.addEventListener('dragleave', function () {
+      zone.classList.remove('dragover');
+    });
+    zone.addEventListener('drop', function (e) {
+      e.preventDefault();
+      zone.classList.remove('dragover');
+      var file = e.dataTransfer.files[0];
+      if (!file) return;
+      if (!file.type.match(/image\/(png|jpeg)/)) {
+        toast(t('errNoImage'), 'alert');
+        return;
+      }
+      // Push file into the input so the change handler fires
+      var dt = new DataTransfer();
+      dt.items.add(file);
+      $(inputId).files = dt.files;
+      $(inputId).dispatchEvent(new Event('change'));
+    });
+  }
+  attachDrop('encode-drop', 'encode-image', 'encode-preview');
+  attachDrop('decode-drop', 'decode-image', 'decode-preview');
+
+  /* ============================================================
+   * Password show/hide toggle
+   * ============================================================ */
+  var pwdToggles = document.querySelectorAll('.pwd-toggle');
+  for (var p = 0; p < pwdToggles.length; p++) {
+    pwdToggles[p].addEventListener('click', function () {
+      var target = $(this.dataset.target);
+      if (target.type === 'password') {
+        target.type = 'text';
+        this.textContent = t('hidePwd');
+      } else {
+        target.type = 'password';
+        this.textContent = t('showPwd');
+      }
+    });
+  }
+
+  /* ============================================================
+   * Auto-RTL detection for the secret message textarea.
+   * Detects the first strong-directional character and switches
+   * direction accordingly — gives excellent mixed-language UX.
+   * ============================================================ */
+  function detectDir(text) {
+    if (!text) return null;
+    // Range covers Hebrew, Arabic, Syriac, Arabic Supplement, etc.
+    var rtlRe = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
+    for (var i = 0; i < text.length; i++) {
+      var ch = text[i];
+      if (/\s/.test(ch)) continue;
+      if (rtlRe.test(ch)) return 'rtl';
+      return 'ltr';
+    }
+    return null;
+  }
+  $('encode-message').addEventListener('input', function () {
+    var d = detectDir(this.value);
+    if (d) this.dir = d; else this.dir = document.documentElement.dir;
+    updateEncodeMeta();
+  });
+
+  /* ============================================================
+   * Capacity + character counter for encode panel
+   * ============================================================ */
+  var encodeCapacityBytes = 0; // set when image loads
+
+  function utf8ByteLength(str) {
+    if (!str) return 0;
+    // TextEncoder always produces UTF-8
+    return new TextEncoder().encode(str).length;
+  }
+
+  function updateEncodeMeta() {
+    var msg = $('encode-message').value;
+    var charCount = msg.length;
+    var byteLen = utf8ByteLength(msg);
+    // Payload overhead: 4B MAGIC + 4B length + 4B sentinel = 12 bytes
+    var needed = byteLen + 12;
+    $('char-count').textContent = charCount;
+
+    if (encodeCapacityBytes > 0) {
+      var capText = t('capacityAvailable') + ' ' + encodeCapacityBytes + ' ' + t('bytes') +
+                    '  •  ' + needed + ' ' + t('used');
+      var cls = '';
+      if (needed > encodeCapacityBytes) cls = 'err';
+      else if (needed > encodeCapacityBytes * 0.85) cls = 'warn';
+      else cls = 'ok';
+      $('encode-msgsize-text').innerHTML =
+        '<span class="' + cls + '">' + capText + '</span>';
+    } else {
+      $('encode-msgsize-text').textContent = '';
+    }
+  }
+
+  /* ============================================================
+   * Clear buttons
+   * ============================================================ */
+  $('encode-clear').addEventListener('click', function () {
+    $('encode-message').value = '';
+    $('encode-password').value = '';
+    clearPreview('encode-preview');
+    encodeCapacityBytes = 0;
+    updateEncodeMeta();
+    setStatus('encode-status', t('ready'), '');
+    toast(t('toastCleared'), 'ok');
+  });
+  $('decode-clear').addEventListener('click', function () {
+    $('decode-password').value = '';
+    clearPreview('decode-preview');
+    $('decode-output').classList.remove('show', 'success', 'error');
+    $('decode-output-text').textContent = '';
+    $('copy-btn').classList.remove('show');
+    setStatus('decode-status', t('ready'), '');
+    toast(t('toastCleared'), 'ok');
+  });
+
+  /* ============================================================
+   * Copy decoded message to clipboard
+   * ============================================================ */
+  $('copy-btn').addEventListener('click', function () {
+    var text = $('decode-output-text').textContent;
+    if (!text) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () {
+        toast(t('copied'), 'ok');
+      }).catch(function () { fallbackCopy(text); });
+    } else {
+      fallbackCopy(text);
+    }
+  });
+  function fallbackCopy(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); toast(t('copied'), 'ok'); }
+    catch (e) { toast('Copy failed', 'alert'); }
+    document.body.removeChild(ta);
+  }
+
+  /* ============================================================
+   * Toast notifications
+   * ============================================================ */
+  var toastTimer = null;
+  function toast(msg, kind) {
+    var el = $('toast');
+    el.textContent = msg;
+    el.className = 'toast show' + (kind ? ' ' + kind : '');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () {
+      el.classList.remove('show');
+    }, 2200);
+  }
+
+  /* ============================================================
+   * Status helper
+   * ============================================================ */
+  function setStatus(id, msg, kind) {
+    var el = $(id);
+    el.textContent = msg;
+    el.classList.remove('alert', 'ok');
+    if (kind) el.classList.add(kind);
+  }
+
+  /* ============================================================
+   * === CORE CRYPTO LAYER (UNCHANGED) ==========================
+   * XOR stream cipher keyed by password.
+   * Position-mixed to defeat simple repeated-key patterns.
+   * ============================================================ */
+  function xorBytes(bytes, password) {
+    var keyBytes = new TextEncoder().encode(password);
+    if (keyBytes.length === 0) throw new Error('Password required');
+    var out = new Uint8Array(bytes.length);
+    for (var i = 0; i < bytes.length; i++) {
+      var k = keyBytes[i % keyBytes.length] ^ ((i * 31) & 0xff);
+      out[i] = bytes[i] ^ k;
+    }
+    return out;
+  }
+
+  /* ============================================================
+   * BITSTREAM HELPERS — bytes <-> bits (MSB-first)
+   * ============================================================ */
+  function bytesToBits(bytes) {
+    var bits = new Uint8Array(bytes.length * 8);
+    for (var i = 0; i < bytes.length; i++) {
+      var b = bytes[i];
+      for (var j = 0; j < 8; j++) {
+        bits[i * 8 + j] = (b >> (7 - j)) & 1;
+      }
+    }
+    return bits;
+  }
+  function bitsToBytes(bits) {
+    var len = Math.floor(bits.length / 8);
+    var out = new Uint8Array(len);
+    for (var i = 0; i < len; i++) {
+      var b = 0;
+      for (var j = 0; j < 8; j++) {
+        b = (b << 1) | (bits[i * 8 + j] & 1);
+      }
+      out[i] = b;
+    }
+    return out;
+  }
+
+  /* ---------- Constants for payload framing ---------- */
+  var MAGIC    = new Uint8Array([0x53, 0x54, 0x47, 0x31]); // "STG1"
+  var SENTINEL = new Uint8Array([0x53, 0x54, 0x47, 0x4F]); // "STGO"
+
+  /* ============================================================
+   * ENCODER — embed XOR-encrypted message in image LSBs
+   * Payload: [MAGIC 4B][LEN 4B big-endian][CIPHER N B]
+   * Cipher : [SENTINEL 4B][PLAINTEXT bytes] XOR(password)
+   * ============================================================ */
+  function encodeMessage(imageData, message, password) {
+    var plaintext = new TextEncoder().encode(message);
+
+    var fullPlain = new Uint8Array(SENTINEL.length + plaintext.length);
+    fullPlain.set(SENTINEL, 0);
+    fullPlain.set(plaintext, SENTINEL.length);
+
+    var cipher = xorBytes(fullPlain, password);
+
+    var header = new Uint8Array(MAGIC.length + 4);
+    header.set(MAGIC, 0);
+    var len = cipher.length;
+    header[MAGIC.length]     = (len >>> 24) & 0xff;
+    header[MAGIC.length + 1] = (len >>> 16) & 0xff;
+    header[MAGIC.length + 2] = (len >>> 8)  & 0xff;
+    header[MAGIC.length + 3] =  len         & 0xff;
+
+    var payload = new Uint8Array(header.length + cipher.length);
+    payload.set(header, 0);
+    payload.set(cipher, header.length);
+
+    var bits = bytesToBits(payload);
+    var data = imageData.data;
+
+    if (bits.length > data.length) {
+      var err = new Error('TOO_LARGE');
+      err.maxBytes = Math.floor(data.length / 8);
+      err.neededBytes = payload.length;
+      throw err;
+    }
+
+    for (var i = 0; i < bits.length; i++) {
+      data[i] = (data[i] & 0xfe) | (bits[i] & 1);
+    }
+    return imageData;
+  }
+
+  /* ============================================================
+   * DECODER — extract and decrypt hidden message
+   * Throws 'NO_SECRET'      -> no embedded payload detected
+   * Throws 'WRONG_PASSWORD' -> payload found but sentinel mismatch
+   * ============================================================ */
+  function decodeMessage(imageData, password) {
+    var data = imageData.data;
+    var pos = 0;
+
+    function readBits(n) {
+      var bits = new Uint8Array(n);
+      for (var i = 0; i < n; i++) {
+        if (pos + i >= data.length) throw new Error('NO_SECRET');
+        bits[i] = data[pos + i] & 1;
+      }
+      pos += n;
+      return bits;
+    }
+
+    var magicBytes = bitsToBytes(readBits(MAGIC.length * 8));
+    for (var i = 0; i < MAGIC.length; i++) {
+      if (magicBytes[i] !== MAGIC[i]) throw new Error('NO_SECRET');
+    }
+
+    var lenBytes = bitsToBytes(readBits(4 * 8));
+    var cipherLen = ((lenBytes[0] << 24) | (lenBytes[1] << 16) |
+                     (lenBytes[2] << 8) | lenBytes[3]) >>> 0;
+
+    var maxCipher = Math.floor((data.length - pos) / 8);
+    if (cipherLen === 0 || cipherLen > maxCipher || cipherLen > 50 * 1024 * 1024) {
+      throw new Error('NO_SECRET');
+    }
+
+    var cipher = bitsToBytes(readBits(cipherLen * 8));
+    var plain = xorBytes(cipher, password);
+
+    for (var k = 0; k < SENTINEL.length; k++) {
+      if (plain[k] !== SENTINEL[k]) throw new Error('WRONG_PASSWORD');
+    }
+
+    var realPlain = plain.subarray(SENTINEL.length);
+    return new TextDecoder('utf-8', { fatal: false }).decode(realPlain);
+  }
+
+  /* ============================================================
+   * FILE -> ImageData via offscreen canvas
+   * ============================================================ */
+  function fileToImageData(file) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onerror = function () { reject(new Error('Failed to read file')); };
+      reader.onload = function (ev) {
+        var img = new Image();
+        img.onerror = function () { reject(new Error('Invalid image file')); };
+        img.onload = function () {
+          var canvas = document.createElement('canvas');
+          canvas.width  = img.naturalWidth;
+          canvas.height = img.naturalHeight;
+          var ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0);
+          try {
+            var imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            resolve({ imgData: imgData, canvas: canvas, ctx: ctx });
+          } catch (err) {
+            reject(new Error('Canvas read blocked: ' + err.message));
+          }
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  /* ============================================================
+   * ENCODE BUTTON — hide message, then download PNG
+   * ============================================================ */
+  $('encode-btn').addEventListener('click', async function () {
+    var file     = $('encode-image').files[0];
+    var message  = $('encode-message').value;
+    var password = $('encode-password').value;
+
+    if (!file)     { setStatus('encode-status', t('errNoImage'), 'alert'); toast(t('toastNoFile'), 'alert'); return; }
+    if (!message)  { setStatus('encode-status', t('errNoMsg'), 'alert'); return; }
+    if (!password) { setStatus('encode-status', t('errNoPwd'), 'alert'); return; }
+
+    setStatus('encode-status', t('processing'), '');
+    $('encode-btn').disabled = true;
+
+    try {
+      var loaded = await fileToImageData(file);
+      encodeMessage(loaded.imgData, message, password);
+      loaded.ctx.putImageData(loaded.imgData, 0, 0);
+
+      loaded.canvas.toBlob(function (blob) {
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url;
+        a.download = 'stego-cipher-' + Date.now() + '.png';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        setStatus('encode-status', t('successEncode'), 'ok');
+        toast(t('successEncode'), 'ok');
+        $('encode-btn').disabled = false;
+      }, 'image/png');
+    } catch (err) {
+      if (err.message === 'TOO_LARGE') {
+        setStatus('encode-status',
+                  t('errTooLarge') + ' ' + err.maxBytes + ' ' + t('bytes'),
+                  'alert');
+        toast(t('errTooLarge'), 'alert');
+      } else {
+        setStatus('encode-status', 'ERROR: ' + err.message, 'alert');
+        toast('ERROR: ' + err.message, 'alert');
+      }
+      $('encode-btn').disabled = false;
+    }
+  });
+
+  /* ============================================================
+   * DECODE BUTTON — with typing-loader effect on success
+   * ============================================================ */
+  $('decode-btn').addEventListener('click', async function () {
+    var file     = $('decode-image').files[0];
+    var password = $('decode-password').value;
+
+    var output     = $('decode-output');
+    var outputText = $('decode-output-text');
+    output.classList.remove('show', 'success', 'error');
+    $('copy-btn').classList.remove('show');
+
+    if (!file)     { setStatus('decode-status', t('errNoImageDec'), 'alert'); toast(t('toastNoFile'), 'alert'); return; }
+    if (!password) { setStatus('decode-status', t('errNoPwdDec'), 'alert'); return; }
+
+    setStatus('decode-status', t('scanning'), '');
+    $('decode-btn').disabled = true;
+
+    output.classList.add('show');
+    outputText.innerHTML = '<span class="loader">DECRYPTING</span>';
+
+    await new Promise(function (r) { setTimeout(r, 650); });
+
+    try {
+      var loaded = await fileToImageData(file);
+      var message = decodeMessage(loaded.imgData, password);
+
+      output.classList.remove('error');
+      output.classList.add('success');
+      outputText.textContent = '';
+
+      // Auto-RTL the revealed message
+      var d = detectDir(message);
+      if (d) outputText.dir = d; else outputText.dir = document.documentElement.dir;
+
+      var i = 0;
+      var speed = Math.max(8, Math.min(40, 1500 / Math.max(message.length, 1)));
+      var typer = setInterval(function () {
+        outputText.textContent = message.slice(0, ++i);
+        if (i >= message.length) {
+          clearInterval(typer);
+          setStatus('decode-status',
+                    t('successDecode') + ' (' + message.length + ' ' + t('chars') + ')', 'ok');
+          $('copy-btn').classList.add('show');
+          $('decode-btn').disabled = false;
+        }
+      }, speed);
+    } catch (err) {
+      output.classList.remove('success');
+      output.classList.add('error');
+      if (err.message === 'NO_SECRET') {
+        outputText.textContent = t('noSecret');
+        setStatus('decode-status', t('noSecret'), 'alert');
+        toast(t('noSecret'), 'alert');
+      } else if (err.message === 'WRONG_PASSWORD') {
+        outputText.textContent = t('wrongPwd');
+        setStatus('decode-status', t('wrongPwd'), 'alert');
+        toast(t('wrongPwd'), 'alert');
+      } else {
+        outputText.textContent = '// ERROR: ' + err.message;
+        setStatus('decode-status', 'ERROR: ' + err.message, 'alert');
+        toast('ERROR: ' + err.message, 'alert');
+      }
+      $('decode-btn').disabled = false;
+    }
+  });
+
+  // Initial meta render
+  updateEncodeMeta();
+
+})();
+</script>
+</body>
+</html>
